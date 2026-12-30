@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -19,8 +18,18 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+
                 script {
-                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+                    def commitHash = sh(
+                        script: 'git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    def shortCommit = commitHash.take(7)
+
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${shortCommit}"
+
+                    echo "Docker Image Tag: ${env.IMAGE_TAG}"
                 }
             }
         }
@@ -30,13 +39,18 @@ pipeline {
                 sh '''
                     python3 -m venv .venv
                     . .venv/bin/activate
+
                     pip install -r requirements-dev.txt
-                    python -m pytest tests/ -v --junitxml=results.xml
+
+                    python -m pytest tests/ -v \
+                        --junitxml=results.xml
                 '''
             }
+
             post {
                 always {
-                    junit 'results.xml'
+                    junit allowEmptyResults: true,
+                          testResults: 'results.xml'
                 }
             }
         }
@@ -67,10 +81,11 @@ pipeline {
             steps {
                 sshagent(credentials: ['ec2-ssh-key']) {
                     sh '''
-                        scp scripts/deploy.sh ubuntu@"$APP_HOST":/tmp/deploy.sh
+                        scp scripts/deploy.sh \
+                            ubuntu@"$APP_HOST":/tmp/deploy.sh
 
                         ssh ubuntu@"$APP_HOST" \
-                        "bash /tmp/deploy.sh '$ECR_REPO:$IMAGE_TAG' '$AWS_REGION'"
+                            "bash /tmp/deploy.sh '$ECR_REPO:$IMAGE_TAG' '$AWS_REGION'"
                     '''
                 }
             }
