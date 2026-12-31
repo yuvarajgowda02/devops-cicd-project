@@ -1,10 +1,11 @@
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
+from prometheus_fastapi_instrumentator import Instrumentator
 import os
 import socket
 
 app = FastAPI(title="DevOps Deployment Dashboard")
-
+Instrumentator().instrument(app).expose(app)
 @app.get("/", response_class=HTMLResponse)
 def home():
     return """
